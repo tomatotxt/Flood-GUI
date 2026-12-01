@@ -1,3 +1,4 @@
+-- Flood GUI v4 (v4beta branch)
 -- ==============================================================================
 -- Flood GUI v4 (Upgraded)
 -- Description: Exploit GUI for Flood Escape 2 providing various cheats and utilities.
@@ -111,6 +112,7 @@ local State = {
     EnforceDifficulty = false, 
     CurrentlyFarming = false,
     Escaped = false,
+    WaitingBeforeFinish = false,
     ResettingForDifficulty = false,
     
     -- Char Mods
@@ -187,7 +189,7 @@ local function Check(Flag)
     if Flag == "InLift" then
         return (hrp.Position.X < 50 and hrp.Position.Z > 70)
     elseif Flag == "InGame" then
-        return (hrp.Position.X > 50)
+        return (State.WaitingBeforeFinish or hrp.Position.X > 50)
     end
     return false
 end
@@ -546,6 +548,8 @@ local function StartAutoFarm(Map)
 
     Alert("[FARM] Sequence Initialized. Scanning...", "Success")
     State.CurrentlyFarming = true
+    State.WaitingBeforeFinish = false
+    local WaitedBeforeFinish = false
     
     local GodModeConn = nil
     GodModeConn = humanoid:GetPropertyChangedSignal("Health"):Connect(function()
@@ -595,6 +599,7 @@ local function StartAutoFarm(Map)
         if not State.CurrentlyFarming then break end
 
         local ExitRegion = Map:FindFirstChild("ExitRegion", true)
+        hrp = GetChar():FindFirstChild("HumanoidRootPart")
         if not hrp then break end
         
         local FailedScan = true
@@ -630,6 +635,47 @@ local function StartAutoFarm(Map)
             end
 
         elseif ExitRegion then
+            -- == WAIT 10 SECONDS AT Vector3.new(0, 1000000, 0) BEFORE FINISH ==
+            if not WaitedBeforeFinish then
+                WaitedBeforeFinish = true
+                State.WaitingBeforeFinish = true
+                local waitPosition = Vector3.new(0, 1000000, 0)
+                Alert("[WAIT] Last button pressed. Waiting 10 seconds before finish...", "Info")
+
+                if Camera.CameraSubject ~= humanoid then
+                    Camera.CameraSubject = humanoid
+                end
+
+                local waitEndTime = tick() + 10
+                while tick() < waitEndTime and Map and Map.Parent and State.CurrentlyFarming and (State.AutoFarm or State.AutoPlay) and not State.Escaped do
+                    hrp = GetChar():FindFirstChild("HumanoidRootPart")
+                    if not hrp or humanoid.Health <= 0 then
+                        break
+                    end
+
+                    hrp.Anchored = true
+                    hrp.CFrame = CFrame.new(waitPosition)
+                    hrp.Velocity = Vector3.zero
+                    RunService.Heartbeat:Wait()
+                end
+
+                if not (Map and Map.Parent) or not State.CurrentlyFarming or not (State.AutoFarm or State.AutoPlay) then
+                    hrp = GetChar():FindFirstChild("HumanoidRootPart")
+                    if hrp then
+                        hrp.Anchored = false
+                    end
+                    State.WaitingBeforeFinish = false
+                    break
+                end
+
+                hrp = GetChar():FindFirstChild("HumanoidRootPart")
+                ExitRegion = Map:FindFirstChild("ExitRegion", true)
+                if not hrp or not ExitRegion then
+                    State.WaitingBeforeFinish = false
+                    break
+                end
+            end
+
             -- == EXIT PHASE ==
             Noclip(false)
             hrp.Anchored = false
@@ -642,9 +688,11 @@ local function StartAutoFarm(Map)
                 local TargetCFrame = GetRandomPointInPart(ExitRegion)
                 hrp.CFrame = TargetCFrame
                 hrp.Velocity = Vector3.zero
+                State.WaitingBeforeFinish = false
                 humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
             else
                 State.Escaped = false
+                State.WaitingBeforeFinish = false
                 Camera.CameraSubject = humanoid
                 humanoid:ChangeState(Enum.HumanoidStateType.Dead)
                 Alert("Escape Detected. Resetting...", "Success")
@@ -656,6 +704,11 @@ local function StartAutoFarm(Map)
     if Camera.CameraSubject ~= humanoid then
         Camera.CameraSubject = humanoid
     end
+    local finalHrp = GetChar():FindFirstChild("HumanoidRootPart")
+    if finalHrp then
+        finalHrp.Anchored = false
+    end
+    State.WaitingBeforeFinish = false
     Noclip(State.Noclip)
     if GodModeConn then GodModeConn:Disconnect() end
     State.CurrentlyFarming = false
